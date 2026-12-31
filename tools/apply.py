@@ -180,7 +180,7 @@ patch(J / "ui/Components/ChatActivityEnterView.java",
 patch(J / "ui/Components/voip/VoIPHelper.java", (
     "	public static void startCall(TLGen_User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLGen_UserFull userFull, AccountInstance accountInstance) {\n",
     "	public static void startCall(TLGen_User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLGen_UserFull userFull, AccountInstance accountInstance) {\n"
-    f"		if (user != null && {G}GramHooks.confirmCall(activity, UserObject.getUserName(user), videoCall, () -> startCall(user, videoCall, canVideoCall, activity, userFull, accountInstance))) {{\n			return;\n		}}\n", 1))
+    f"		if (user != null && {G}GramHooks.confirmCall(activity, org.telegram.messenger.UserObject.getUserName(user), videoCall, () -> startCall(user, videoCall, canVideoCall, activity, userFull, accountInstance))) {{\n			return;\n		}}\n", 1))
 patch(J / "ui/Cells/ChatMessageCell.java", (
     "            CharSequence str2 = TextUtils.ellipsize(str, Theme.chat_infoPaint, infoWidth, TextUtils.TruncateAt.END);\n            try {\n                if (infoWidth < 0) {\n                    infoWidth = dp(10);",
     f"            final CharSequence apkInfo = {G}GramHooks.apkInfo(FileLoader.getDocumentFileName(documentAttach), AndroidUtilities.formatFileSize(documentAttach.size));\n"
