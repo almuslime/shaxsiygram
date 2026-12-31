@@ -242,8 +242,9 @@ patch(J / "messenger/FlagSecureReason.java",
 patch(J / "messenger/SendMessagesHelper.java",
     ("        if (messages == null || messages.isEmpty()) {\n            return 0;\n        }\n        int sendResult = 0;\n",
      "        if (messages == null || messages.isEmpty()) {\n            return 0;\n        }\n"
-     f"        if ({C}isOn({C}FORWARD_NO_AUTHOR)) forwardFromMyName = true;\n"
-     f"        if ({C}isOn({C}FORWARD_NO_CAPTION)) {{ hideCaption = true; forwardFromMyName = true; }}\n"
+     f"        if (({C}isOn({C}FORWARD_NO_AUTHOR) && !forwardFromMyName) || ({C}isOn({C}FORWARD_NO_CAPTION) && (!hideCaption || !forwardFromMyName))) {{\n"
+     f"            return sendMessage(messages, peer, forwardFromMyName || {C}isOn({C}FORWARD_NO_AUTHOR) || {C}isOn({C}FORWARD_NO_CAPTION), hideCaption || {C}isOn({C}FORWARD_NO_CAPTION), notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);\n"
+     "        }\n"
      "        int sendResult = 0;\n", 1))
 
 patch(J / "ui/ChatActivity.java",
