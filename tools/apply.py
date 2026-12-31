@@ -24,7 +24,7 @@ def patch(path, *pairs):
     s = path.read_text(encoding="utf-8")
     for old, new, count in pairs:
         n = s.count(old)
-        if n != count: sys.exit(f"{path.relative_to(TG)}: {n} ta topildi, {count} ta kutilgan:\n{old[:200]}")
+        if n != count and (count is not None or n == 0): sys.exit(f"{path.relative_to(TG)}: {n} ta topildi, {count} ta kutilgan:\n{old[:200]}")
         s = s.replace(old, new)
     path.write_text(s, encoding="utf-8")
 
@@ -98,19 +98,107 @@ patch(J / "ui/ChatActivity.java",
      f"                fillMessageMenu(primaryMessage, icons, items, options);\n                {G}EditHistory.addMenu(selectedObject, icons, items, options);\n", 1),
     ("    private void processSelectedOption(int option) {\n        if (selectedObject == null || getParentActivity() == null) {\n            return;\n        }\n",
      "    private void processSelectedOption(int option) {\n        if (selectedObject == null || getParentActivity() == null) {\n            return;\n        }\n"
-     f"        if (option == {G}EditHistory.OPTION) {{\n            {G}EditHistory.show(getParentActivity(), selectedObject);\n        }}\n", 1))
+     f"        if (option == {G}EditHistory.OPTION) {{\n            {G}EditHistory.show(getParentActivity(), selectedObject);\n        }} else if (option == {G}EditHistory.OPTION_CONVERT) {{\n            {G}EditHistory.showConverted(getParentActivity(), selectedObject, !isPeerNoForwards());\n        }}\n", 1),
+    ("            public void onItemClick(final int id) {\n                // the chat's menu is also opened from the sidebar",
+     f"            public void onItemClick(final int id) {{\n                if (id == {G}ChatTools.MENU_ID) {{\n                    {G}ChatTools.show(ChatActivity.this, currentAccount, dialog_id);\n                    return;\n                }}\n                // the chat's menu is also opened from the sidebar", 1),
+    ("            if (themeDelegate.isThemeChangeAvailable(true)) {\n                headerItem.lazilyAddSubItem(change_colors",
+     f"            if (chatMode == MODE_DEFAULT) {{\n                headerItem.lazilyAddSubItem({G}ChatTools.MENU_ID, R.drawable.msg_customize, \"Chat vositalari\");\n            }}\n            if (themeDelegate.isThemeChangeAvailable(true)) {{\n                headerItem.lazilyAddSubItem(change_colors", 1))
 patch(J / "ui/SettingsActivity.java",
     ("R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));\n",
      "R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));\n"
-     f'        items.add(SettingCell.Factory.of(900, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_features, {G}GramConfig.APP_NAME, "Himoya, kirill, tahrir tarixi, oy yakuni"));\n', 1),
+     f'        items.add(SettingCell.Factory.of(900, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_features, {G}GramConfig.APP_NAME, "Yashirin chatlar, himoya, kirill, oy yakuni"));\n', 1),
+    ('            sb.append(PhoneFormat.getInstance().format("+" + user.phone));\n',
+     f'            if (!{G}GramConfig.isOn({G}GramConfig.HIDE_PHONE)) sb.append(PhoneFormat.getInstance().format("+" + user.phone));\n', 1),
+    ('sb.append(" • @").append(username);', 'sb.append(sb.length() > 0 ? " • @" : "@").append(username);', 1),
     ("            case 10:\n                presentSettingFragment(new LanguageSelectActivity());\n                break;\n",
      "            case 10:\n                presentSettingFragment(new LanguageSelectActivity());\n                break;\n"
      f"            case 900:\n                presentSettingFragment(new {G}GramSettingsActivity());\n                break;\n", 1))
 
+# 4b. Yashirin va qulflangan chatlar
+L = G + "GramLock."
+patch(J / "ui/ActionBar/ActionBarLayout.java",
+    ("        params.fragment = SecurityCodeChatHiddenActivity.redirect(params.fragment);\n", f"        params.fragment = {L}redirect(SecurityCodeChatHiddenActivity.redirect(params.fragment));\n", 1),
+    ("        fragment = SecurityCodeChatHiddenActivity.redirect(fragment);\n", f"        fragment = {L}redirect(SecurityCodeChatHiddenActivity.redirect(fragment));\n", 1))
+f = J / "ui/ActionBar/BaseFragment.java"
+s = f.read_text(encoding="utf-8")
+s, n = re.subn(r"(    public void onResume\(\) \{\n)", lambda m: m[1] + f"        {L}onFragmentResume(this);\n", s)
+if n != 1: sys.exit("BaseFragment.onResume topilmadi")
+f.write_text(s, encoding="utf-8")
+patch(J / "messenger/MessagesController.java",
+    ("            if (accountInstance.getMessagesController().isNewsOnlyDialog(dialogId)) return false;\n",
+     f"            if ({L}isHidden(accountInstance.getCurrentAccount(), dialogId)) return false;\n            if (accountInstance.getMessagesController().isNewsOnlyDialog(dialogId)) return false;\n", 1),
+    ("            TLGen_Dialog d = allDialogs.get(a);\n            if (d instanceof TLGen_Dialog_dialog) {\n                ArrayList<MessageObject> messageObjects = dialogMessage.get(d.id);\n",
+     f"            TLGen_Dialog d = allDialogs.get(a);\n            if ({L}isHidden(currentAccount, d.id)) {{\n                continue;\n            }}\n            if (d instanceof TLGen_Dialog_dialog) {{\n                ArrayList<MessageObject> messageObjects = dialogMessage.get(d.id);\n", 1))
+patch(J / "messenger/MessagesStorage.java",
+    ("                int folderId = cursor.intValue(1);\n                long did = cursor.longValue(0);\n                int unread;\n",
+     f"                int folderId = cursor.intValue(1);\n                long did = cursor.longValue(0);\n                if ({L}isHidden(currentAccount, did)) {{\n                    continue;\n                }}\n                int unread;\n", 1),
+    ("                Integer count = array.valueAt(a);\n                if (read && count != 0 || !read && count == 0) {\n                    continue;\n                }\n                long did = array.keyAt(a);\n",
+     f"                Integer count = array.valueAt(a);\n                if (read && count != 0 || !read && count == 0 || {L}isHidden(currentAccount, array.keyAt(a))) {{\n                    continue;\n                }}\n                long did = array.keyAt(a);\n", 1))
+f = J / "messenger/NotificationsController.java"
+patch(f,
+    ("                int mid = messageObject.getId();\n                long randomId = messageObject.isFcmMessage()",
+     f"                if ({L}isHidden(currentAccount, messageObject.getDialogId())) {{\n                    continue;\n                }}\n                int mid = messageObject.getId();\n                long randomId = messageObject.isFcmMessage()", 1),
+    ("                long dialog_id = dialogs.keyAt(a);\n                int index = settingsCache.indexOfKey(dialog_id);\n",
+     f"                long dialog_id = dialogs.keyAt(a);\n                if ({L}isHidden(currentAccount, dialog_id)) {{\n                    continue;\n                }}\n                int index = settingsCache.indexOfKey(dialog_id);\n", 1),
+    ("                int newCount = dialogsToUpdate.get(dialogId);\n                boolean forum = false;\n",
+     f"                int newCount = {L}isHidden(currentAccount, dialogId) ? 0 : dialogsToUpdate.get(dialogId);\n                boolean forum = false;\n", 1),
+    ("                    long original_dialog_id = dialog_id;\n", f"                    long original_dialog_id = dialog_id;\n                    if ({L}isHidden(currentAccount, dialog_id)) {{\n                        continue;\n                    }}\n", None),
+    ("        if (AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter) {\n            return LocaleController.getString(R.string.NotificationHiddenMessage);",
+     f"        if (AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter || {L}hideContent(currentAccount, messageObject.getDialogId())) {{\n            return LocaleController.getString(R.string.NotificationHiddenMessage);", 1),
+    ("        if (AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter) {\n            return LocaleController.getString(R.string.YouHaveNewMessage);",
+     f"        if (AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter || {L}hideContent(currentAccount, messageObject.getDialogId())) {{\n            return LocaleController.getString(R.string.YouHaveNewMessage);", 1),
+    ("            boolean passcode = AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter;\n            final boolean allowSummary",
+     f"            boolean passcode = AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter || {L}hideContent(currentAccount, dialog_id);\n            final boolean allowSummary", 1),
+    ("                if (AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter) {\n                    photoPath = null;",
+     f"                if (AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter || {L}hideContent(currentAccount, dialog_id)) {{\n                    photoPath = null;", 1),
+    ("        boolean waitingForPasscode = AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter;\n",
+     "        final boolean waitingForPasscodeAll = AndroidUtilities.needShowPasscode() || SharedConfig.isWaitingForPasscodeEnter;\n", 1),
+    ('" waitingForPasscode=" + waitingForPasscode + "', '" waitingForPasscode=" + waitingForPasscodeAll + "', 1),
+    ("                maxId = messageObjects.get(0).getId();\n                lastMessageObject = messageObjects.get(0);\n            }\n",
+     f"                maxId = messageObjects.get(0).getId();\n                lastMessageObject = messageObjects.get(0);\n            }}\n            final boolean waitingForPasscode = waitingForPasscodeAll || {L}hideContent(currentAccount, dialogId);\n", 1))
+patch(J / "ui/Cells/DialogCell.java", (
+    "        try {\n            CharSequence messageStringFinal;\n",
+    f"        if ({L}isLocked(currentAccount, currentDialogId)) {{\n            messageString = \"🔒 Qulflangan chat\";\n            messageNameString = null;\n            messageNameLayout = null;\n            typingLayout = null;\n            buttonLayout = null;\n            thumbsCount = 0;\n        }}\n"
+    "        try {\n            CharSequence messageStringFinal;\n", 1))
+patch(J / "ui/Adapters/DialogsSearchAdapter.java",
+    ("    private boolean filter(Object obj) {\n", f"    private boolean filter(Object obj) {{\n        if ({L}isSearchHidden(currentAccount, obj)) {{\n            return false;\n        }}\n", 1),
+    ("                            searchResultMessages.add(msg);\n", f"                            if ({L}hideContent(currentAccount, msg.getDialogId())) {{\n                                continue;\n                            }}\n                            searchResultMessages.add(msg);\n", 1))
+patch(J / "ui/DialogsActivity.java", (
+    "            return clickHelper.onTouchEvent(this, ev) || super.dispatchTouchEvent(ev);\n",
+    f"            {G}HiddenChatsActivity.onTouch(DialogsActivity.this, this, ev, !onlySelect && folderId == 0 && communityId == 0 && !inPreviewMode && !actionBar.isActionModeShowed() && !actionBar.isSearchFieldVisible());\n"
+    "            return clickHelper.onTouchEvent(this, ev) || super.dispatchTouchEvent(ev);\n", 1))
+
+# 4c. Tasdiqlar va APK yorlig'i
+patch(J / "ui/Components/ChatActivityEnterView.java",
+    ("            if (allowConfirmFinal && showConfirmAlert(() -> {\n",
+     f"            if (allowConfirmFinal && {G}GramHooks.confirmSend(getContext(), messageEditText == null ? \"\" : messageEditText.getTextToUse(), () -> sendMessageInternal(notify, scheduleDate, scheduleRepeatPeriod, payStars, false))) {{\n                return;\n            }}\n"
+     "            if (allowConfirmFinal && showConfirmAlert(() -> {\n", 1),
+    ("    public void onStickerSelected(TLRPC.Document sticker, String query, Object parent, MessageObject.SendAnimationData sendAnimationData, boolean clearsInputField, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {\n        if (isLiveComment) return;\n",
+     "    private boolean gramStickerConfirmed;\n\n"
+     "    public void onStickerSelected(TLRPC.Document sticker, String query, Object parent, MessageObject.SendAnimationData sendAnimationData, boolean clearsInputField, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {\n        if (isLiveComment) return;\n"
+     f"        if (!gramStickerConfirmed && {G}GramHooks.confirmSend(getContext(), \"Stiker yuboriladi.\", () -> {{\n            gramStickerConfirmed = true;\n            try {{\n                onStickerSelected(sticker, query, parent, sendAnimationData, clearsInputField, notify, scheduleDate, scheduleRepeatPeriod);\n            }} finally {{\n                gramStickerConfirmed = false;\n            }}\n        }})) {{\n            return;\n        }}\n", 1))
+patch(J / "ui/Components/voip/VoIPHelper.java", (
+    "	public static void startCall(TLGen_User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLGen_UserFull userFull, AccountInstance accountInstance) {\n",
+    "	public static void startCall(TLGen_User user, boolean videoCall, boolean canVideoCall, final Activity activity, TLGen_UserFull userFull, AccountInstance accountInstance) {\n"
+    f"		if (user != null && {G}GramHooks.confirmCall(activity, UserObject.getUserName(user), videoCall, () -> startCall(user, videoCall, canVideoCall, activity, userFull, accountInstance))) {{\n			return;\n		}}\n", 1))
+patch(J / "ui/Cells/ChatMessageCell.java", (
+    "            CharSequence str2 = TextUtils.ellipsize(str, Theme.chat_infoPaint, infoWidth, TextUtils.TruncateAt.END);\n            try {\n                if (infoWidth < 0) {\n                    infoWidth = dp(10);",
+    f"            final CharSequence apkInfo = {G}GramHooks.apkInfo(FileLoader.getDocumentFileName(documentAttach), AndroidUtilities.formatFileSize(documentAttach.size));\n"
+    "            if (apkInfo != null) {\n                infoWidth = Math.min(maxWidth - dp(30), (int) Math.ceil(Theme.chat_infoPaint.measureText(apkInfo.toString())));\n            }\n"
+    "            CharSequence str2 = TextUtils.ellipsize(apkInfo != null ? apkInfo : str, Theme.chat_infoPaint, infoWidth, TextUtils.TruncateAt.END);\n            try {\n                if (infoWidth < 0) {\n                    infoWidth = dp(10);", 1))
+f = J / "ui/LauncherIconController.java"  # belgilar o'zimizniki, hammasi bepul
+s = f.read_text(encoding="utf-8")
+s, n = re.subn(r"(R\.string\.AppIcon\w+), true\)", r"\1)", s)
+if n != 3: sys.exit("LauncherIconController o'zgargan")
+f.write_text(s, encoding="utf-8")
+
 # 5. Nom, tungi mavzu, kirish oynasi (rasmiy intro o'rniga)
 patch(J / "messenger/LocaleController.java", (
     "    private String getStringInternal(String key, String fallback, int res) {\n",
-    f"    private String getStringInternal(String key, String fallback, int res) {{\n        if (res == R.string.AppName) return {G}GramConfig.APP_NAME;\n", 1))
+    f"    private String getStringInternal(String key, String fallback, int res) {{\n        if (res == R.string.AppName) return {G}GramConfig.APP_NAME;\n", 1),
+    ("    private String getStringV2(String key, @StringRes int stringRes, String fallback) {\n",
+     f"    private String getStringV2(String key, @StringRes int stringRes, String fallback) {{\n        return {G}GramHooks.uiText(getStringRaw(key, stringRes, fallback), currentLocaleInfo);\n    }}\n\n"
+     "    private String getStringRaw(String key, @StringRes int stringRes, String fallback) {\n", 1))
 for f in RES.glob("values*/strings.xml"):
     s = f.read_text(encoding="utf-8")
     s2 = re.sub(r'(<string name="AppName(?:Beta)?">)[^<]*(</string>)', lambda m: m[1] + NAME + m[2], s)
@@ -124,7 +212,9 @@ patch(J / "ui/ActionBar/Theme.java", (
     '            }\n', 1))
 patch(J / "ui/LaunchActivity.java",
     ("        return new IntroActivity();\n", "        return new LoginActivity();\n", 1),
-    ("new IntroActivity().setOnLogout()", "new LoginActivity()", 1))
+    ("new IntroActivity().setOnLogout()", "new LoginActivity()", 1),
+    ("    protected void onPause() {\n        super.onPause();\n", f"    protected void onPause() {{\n        super.onPause();\n        {G}GramHooks.onActivityPause(this);\n", 1),
+    ("    protected void onResume() {\n        super.onResume();\n", f"    protected void onResume() {{\n        super.onResume();\n        {G}GramHooks.onActivityResume(this);\n", 1))
 
 # 6. Paket nomi: rasmiy Telegram bilan yonma-yon o'rnatiladi
 patch(TG / "gradle.properties", ("APP_PACKAGE=org.telegram.messenger", f"APP_PACKAGE={PKG}", 1),

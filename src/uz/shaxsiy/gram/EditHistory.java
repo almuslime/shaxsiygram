@@ -27,7 +27,7 @@ import java.util.ArrayList;
  * Xabar o'chirilsa, uning tarixi ham o'chadi; avto-o'chadigan va himoyalangan xabarlar saqlanmaydi.
  */
 public final class EditHistory extends SQLiteOpenHelper {
-    public static final int OPTION = 9001;
+    public static final int OPTION = 9001, OPTION_CONVERT = 9002;
     private static final int KEEP_SECONDS = 90 * 24 * 3600;
     private static volatile EditHistory instance;
 
@@ -128,10 +128,45 @@ public final class EditHistory extends SQLiteOpenHelper {
     }
 
     public static void addMenu(MessageObject message, ArrayList<Integer> icons, ArrayList<CharSequence> items, ArrayList<Integer> options) {
-        if (message == null || message.messageOwner == null || message.messageOwner.edit_date == 0 || load(message).isEmpty()) return;
+        if (message == null || message.messageOwner == null) return;
+        if (GramConfig.isOn(GramConfig.CONVERT_MENU) && !TextUtils.isEmpty(message.messageOwner.message)) {
+            final String text = message.messageOwner.message;
+            final boolean cyrillic = UzCyrillic.hasCyrillic(text);
+            if (cyrillic || !UzCyrillic.edits(text, UzCyrillic.CYRILLIC).isEmpty()) {
+                items.add(cyrillic ? "Lotinga oʻgirish" : "Kirillga oʻgirish");
+                options.add(OPTION_CONVERT);
+                icons.add(R.drawable.msg_translate);
+            }
+        }
+        if (message.messageOwner.edit_date == 0 || load(message).isEmpty()) return;
         items.add("Avvalgi matni");
         options.add(OPTION);
         icons.add(R.drawable.msg_edit);
+    }
+
+    public static void showConverted(Activity activity, MessageObject message, boolean canCopy) {
+        if (activity == null || message == null || message.messageOwner == null || message.messageOwner.message == null) return;
+        final String text = message.messageOwner.message;
+        final boolean cyrillic = UzCyrillic.hasCyrillic(text);
+        final String out = UzCyrillic.convert(text, cyrillic ? UzCyrillic.LATIN : UzCyrillic.CYRILLIC);
+        final AlertDialog.Builder b = new AlertDialog.Builder(activity);
+        b.setTitle(cyrillic ? "Lotincha" : "Kirillcha");
+        b.setMessage(out);
+        b.setPositiveButton("Yopish", null);
+        if (canCopy) b.setNegativeButton("Nusxalash", (d, w) -> org.telegram.messenger.AndroidUtilities.addToClipboard(out));
+        b.show();
+    }
+
+    /** Bitta chatdagi hamma saqlangan eski matnlar, yangisi tepada. */
+    static ArrayList<String[]> forDialog(int account, long did) {
+        final ArrayList<String[]> out = new ArrayList<>();
+        try (Cursor c = get().getReadableDatabase().rawQuery("SELECT saved, text FROM edits WHERE did = ? AND account = ? ORDER BY id DESC LIMIT 300",
+            new String[]{String.valueOf(did), String.valueOf(account)})) {
+            while (c.moveToNext()) out.add(new String[]{LocaleController.formatDateTime(c.getInt(0), true), c.getString(1)});
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+        return out;
     }
 
     public static void show(Activity activity, MessageObject message) {

@@ -3,10 +3,12 @@
 Rasmiy [Telegram for Android](https://github.com/DrKLO/Telegram) kodi ustiga shaxsiy o'zgarishlar. **Norasmiy** ilova, Telegram API'dan foydalanadi. Litsenziya: GPL-2.0.
 
 ## Funksiyalar
-- Shubhali havoladan ogohlantirish, chatdagi APK'ni o'rnatishni bloklash
-- Lotincha yozilgan matnni kirillda yuborish (boshida o'chiq)
-- Tahrirlangan xabarning avvalgi matni: xabarni bosing → «Avvalgi matni»
-- Oy yakuni statistikasi
+- **Yashirin chatlar:** chatlar oynasida chap tepadagi ilova nomini 4 soniya bosib, parol bilan ochiladi
+- **Chat qulfi**, tahrir tarixi, statistika va eksport: chat ichida ⋮ → Chat vositalari
+- Shubhali havoladan ogohlantirish, chatdagi APK'ni bloklash
+- Kirill va yangi alifbo: yuborishda, interfeysda va xabar menyusida
+- Yuborish va qo'ng'iroqdan oldin tasdiq, raqamni va so'nggi ilovalar oynasini yashirish
+- Oy yakuni, 6 xil belgi
 
 Sozlamalar → ilova nomi bo'limida boshqariladi.
 

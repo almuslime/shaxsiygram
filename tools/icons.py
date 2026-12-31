@@ -29,9 +29,15 @@ def glyph(size, scale):
     out.putalpha(im)
     return out.resize((size, size), Image.LANCZOS)
 
-def gradient(size):
+COLORS = {"": ((47, 124, 255), (18, 40, 140)), "2": ((58, 60, 68), (10, 10, 13)), "3": ((190, 107, 255), (92, 30, 190)),
+          "4": ((52, 214, 240), (0, 112, 178)), "5": ((60, 232, 140), (0, 108, 96)), "6": ((255, 205, 84), (201, 112, 8))}
+def kind(name):  # icon_3_launcher -> 3
+    k = name.split("_")[1] if name.startswith("icon_") else ""
+    return k if k in COLORS else ""
+
+def gradient(size, k=""):
     im = Image.new("RGB", (1, 256))
-    a, b = (47, 124, 255), (18, 40, 140)
+    a, b = COLORS[k]
     for y in range(256): im.putpixel((0, y), tuple(a[i] + (b[i] - a[i]) * y // 255 for i in range(3)))
     return im.resize((size, size)).convert("RGBA")
 
@@ -44,12 +50,12 @@ def shape(im, round_):
     out.paste(im, (0, 0), m.resize(im.size, Image.LANCZOS))
     return out
 
-def full(size, round_=False):
-    im = LOGO.resize((size, size), Image.LANCZOS) if LOGO else Image.alpha_composite(gradient(size), glyph(size, .62))
+def full(size, round_=False, k=""):
+    im = LOGO.resize((size, size), Image.LANCZOS) if LOGO and not k else Image.alpha_composite(gradient(size, k), glyph(size, .62))
     return shape(im, round_)
 
-def foreground(size):
-    if not LOGO: return glyph(size, .42)
+def foreground(size, k=""):
+    if not LOGO or k: return glyph(size, .42)
     out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     k = size * 72 // 108
     out.paste(LOGO.resize((k, k), Image.LANCZOS), ((size - k) // 2,) * 2)
@@ -57,9 +63,9 @@ def foreground(size):
 
 for p in sorted(RES.glob("mipmap-*/ic*.png")):
     size = Image.open(p).width
-    if "foreground" in p.name: foreground(size).save(p)
-    elif "background" in p.name: gradient(size).save(p)
-    elif "launcher" in p.name: full(size, "round" in p.name).save(p)
+    if "foreground" in p.name: foreground(size, kind(p.name)).save(p)
+    elif "background" in p.name: gradient(size, kind(p.name)).save(p)
+    elif "launcher" in p.name: full(size, "round" in p.name, kind(p.name)).save(p)
 for p in RES.glob("drawable-*/notification.webp"):
     glyph(Image.open(p).width, .86).save(p, lossless=True)
 for p in RES.glob("drawable-*/ic_launcher_dr.webp"):
@@ -69,13 +75,13 @@ for p in RES.glob("drawable-*/logo_middle.*"):
 
 BG = '''<?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient android:angle="270" android:startColor="#2F7CFF" android:endColor="#12288C" />
+    <gradient android:angle="270" android:startColor="%s" android:endColor="%s" />
 </shape>
 '''
-for n in ("icon_background", "icon_background_round", "icon_background_sa"):
-    p = RES / f"drawable/{n}.xml"
-    assert p.exists(), p
-    p.write_text(BG)
+xmls = [p for p in (RES / "drawable").glob("icon_*.xml") if "_background" in p.name]
+assert len(xmls) >= 13, xmls
+for p in xmls:
+    p.write_text(BG % tuple("#%02X%02X%02X" % c for c in COLORS[kind(p.name)]))
 for p in (RES / "mipmap-anydpi-v26").glob("ic_launcher*.xml"):
     s = p.read_text()
     assert "@drawable/icon_plane" in s
