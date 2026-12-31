@@ -1,6 +1,11 @@
 name: APK yigish
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'imzo/kalit.enc'
+      - 'README.md'
 permissions:
   contents: write
 concurrency:

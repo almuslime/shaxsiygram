@@ -165,6 +165,18 @@ public final class GramHooks {
         return sb;
     }
 
+    /** Xabar vaqti yoniga o'chirilgan (🗑) va tahrirlangan (✏️) belgisini qo'shadi. */
+    public static CharSequence decorateTime(org.telegram.messenger.MessageObject msg, CharSequence time) {
+        if (msg == null || msg.messageOwner == null || time == null) return time;
+        final boolean del = EditHistory.isDeleted(msg.currentAccount, msg.getDialogId(), msg.getId());
+        final boolean ed = GramConfig.isOn(GramConfig.EDIT_HISTORY) && msg.messageOwner.edit_date != 0 && !msg.messageOwner.edit_hide;
+        if (!del && !ed) return time;
+        final StringBuilder prefix = new StringBuilder();
+        if (ed) prefix.append("✏️ ");
+        if (del) prefix.append("🗑 ");
+        return android.text.TextUtils.concat(prefix.toString(), time);
+    }
+
     private static boolean isCodeOrLink(Spanned text, int start, int end) {
         if (text.getSpans(start, end, URLSpan.class).length > 0) return true;
         for (TextStyleSpan span : text.getSpans(start, end, TextStyleSpan.class)) {

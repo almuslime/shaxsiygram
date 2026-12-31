@@ -43,24 +43,47 @@ public final class ChatTools {
 
     public static void show(BaseFragment f, int account, long did) {
         if (f.getParentActivity() == null) return;
-        final boolean locked = GramLock.isLocked(account, did), hidden = GramLock.isHidden(account, did);
+        final boolean locked = GramLock.isLocked(account, did);
+        final boolean hidden = GramLock.isHidden(account, did);
+        final boolean ghost = GramConfig.isOn(GramConfig.GHOST_MODE);
         final AlertDialog.Builder b = new AlertDialog.Builder(f.getParentActivity());
         b.setTitle("Chat vositalari");
         b.setItems(
-            new CharSequence[]{"Tahrir tarixi", "Chat statistikasi", locked ? "Qulfni olib tashlash" : "Chatni qulflash", hidden ? "Yashirishni bekor qilish" : "Chatni yashirish", "Chatni eksport qilish"},
-            new int[]{R.drawable.msg_edit, R.drawable.msg_stats, R.drawable.msg_secret, R.drawable.msg_archive_hide, R.drawable.msg_shareout},
+            new CharSequence[]{
+                "Oʻchirilgan xabarlar",
+                "Tahrir tarixi",
+                "Chat statistikasi",
+                ghost ? "Ghost rejimi: Yoqilgan ✓" : "Ghost rejimi: Oʻchirilgan",
+                locked ? "Qulfni olib tashlash" : "Chatni qulflash",
+                hidden ? "Yashirishni bekor qilish" : "Chatni yashirish",
+                "Chatni eksport qilish"
+            },
+            new int[]{
+                R.drawable.msg_delete,
+                R.drawable.msg_edit,
+                R.drawable.msg_stats,
+                R.drawable.msg_archive_hide,
+                R.drawable.msg_secret,
+                R.drawable.msg_archive_hide,
+                R.drawable.msg_shareout
+            },
             (d, which) -> {
                 switch (which) {
-                    case 0: f.presentFragment(new Page(account, did, false)); break;
-                    case 1: f.presentFragment(new Page(account, did, true)); break;
-                    case 2: withPassword(f, () -> GramLock.setLocked(account, did, !locked)); break;
+                    case 0: f.presentFragment(new Page(account, did, Page.MODE_DELETED)); break;
+                    case 1: f.presentFragment(new Page(account, did, Page.MODE_EDITS)); break;
+                    case 2: f.presentFragment(new Page(account, did, Page.MODE_STATS)); break;
                     case 3:
+                        final boolean now = GramConfig.toggle(GramConfig.GHOST_MODE);
+                        toast(f, now ? "Ghost rejimi yoqildi (onlayn, «yozyapti» va «oʻqildi» yashirin)" : "Ghost rejimi oʻchirildi");
+                        break;
+                    case 4: withPassword(f, () -> GramLock.setLocked(account, did, !locked)); break;
+                    case 5:
                         withPassword(f, () -> {
                             GramLock.setHidden(account, did, !hidden);
                             if (!hidden) toast(f, "Chat yashirildi. Ochish uchun: chatlar oynasida chapdagi ilova nomini 4 soniya bosib turing.");
                         });
                         break;
-                    case 4: export(f, account, did); break;
+                    case 6: export(f, account, did); break;
                 }
             });
         f.showDialog(b.create());
@@ -87,7 +110,8 @@ public final class ChatTools {
 
     private static void export(BaseFragment f, int account, long did) {
         final MessagesController mc = MessagesController.getInstance(account);
-        if (DialogObject.isEncryptedDialog(did) || mc.isPeerNoForwards(did)) {
+        final boolean bypass = GramConfig.isOn(GramConfig.NO_FORWARDS_BYPASS);
+        if (!bypass && (DialogObject.isEncryptedDialog(did) || mc.isPeerNoForwards(did))) {
             toast(f, "Bu chatdan nusxa olish taqiqlangan, eksport qilib boʻlmaydi.");
             return;
         }
@@ -107,7 +131,8 @@ public final class ChatTools {
                 cursor = storage.getDatabase().queryFinalized("SELECT data, date FROM messages_v2 WHERE uid = " + did + " ORDER BY date, mid");
                 while (cursor.next()) {
                     final TLRPC.Message m = read(cursor, 0);
-                    if (m == null || m.noforwards || m.ttl_period != 0 || m.action != null) continue;
+                    if (m == null || m.action != null) continue;
+                    if (!bypass && (m.noforwards || m.ttl_period != 0)) continue;
                     final long from = m.from_id == null ? did : DialogObject.getPeerDialogId(m.from_id);
                     final String text = TextUtils.isEmpty(m.message) ? "[media]" : m.message;
                     w.write("[" + time.format(new Date(cursor.intValue(1) * 1000L)) + "] " + DialogObject.getName(account, from) + ": " + text + "\n");
@@ -138,25 +163,31 @@ public final class ChatTools {
         });
     }
 
-    /** Tahrir tarixi yoki statistika sahifasi. */
+    /** O'chirilgan xabarlar, tahrir tarixi yoki statistika sahifasi. */
     public static class Page extends UniversalFragment {
+        static final int MODE_EDITS = 0, MODE_STATS = 1, MODE_DELETED = 2;
+
         private final int account;
         private final long did;
-        private final boolean stats;
+        private final int mode;
         private boolean loading = true;
         private final ArrayList<String[]> rows = new ArrayList<>();
 
-        Page(int account, long did, boolean stats) {
+        Page(int account, long did, int mode) {
             this.account = account;
             this.did = did;
-            this.stats = stats;
+            this.mode = mode;
         }
 
         @Override
         public boolean onFragmentCreate() {
             final MessagesStorage storage = MessagesStorage.getInstance(account);
             storage.getStorageQueue().postRunnable(() -> {
-                final ArrayList<String[]> out = stats ? count(storage) : EditHistory.forDialog(account, did);
+                final ArrayList<String[]> out = mode == MODE_STATS
+                    ? count(storage)
+                    : mode == MODE_DELETED
+                        ? EditHistory.deletedForDialog(account, did)
+                        : EditHistory.forDialog(account, did);
                 AndroidUtilities.runOnUIThread(() -> {
                     rows.addAll(out);
                     loading = false;
@@ -203,34 +234,43 @@ public final class ChatTools {
 
         @Override
         protected CharSequence getTitle() {
-            return stats ? "Chat statistikasi" : "Tahrir tarixi";
+            return mode == MODE_STATS ? "Chat statistikasi" : mode == MODE_DELETED ? "Oʻchirilgan xabarlar" : "Tahrir tarixi";
         }
 
         @Override
         protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
             items.add(UItem.asHeader(DialogObject.getName(account, did)));
             if (loading || rows.isEmpty()) {
-                items.add(UItem.asButton(1, loading ? "Yuklanmoqda…" : stats ? "Saqlangan xabar topilmadi" : "Bu chatda tahrirlangan xabar yoʻq"));
+                final String empty = mode == MODE_STATS
+                    ? "Saqlangan xabar topilmadi"
+                    : mode == MODE_DELETED
+                        ? "Bu chatda oʻchirilgan xabar yoʻq"
+                        : "Bu chatda tahrirlangan xabar yoʻq";
+                items.add(UItem.asButton(1, loading ? "Yuklanmoqda…" : empty));
             }
             for (int i = 0; i < rows.size(); i++) {
                 final String[] r = rows.get(i);
-                if (stats) {
+                if (mode == MODE_STATS) {
                     items.add(UItem.asButton(100 + i, r[0], r[1]));
                 } else {
                     items.add(UItem.asButton(100 + i, r[1].replace('\n', ' '), r[0]));
                 }
             }
-            items.add(UItem.asShadow(stats ? "Faqat shu telefonda saqlangan xabarlar sanaladi." : "Toʻliq matnni koʻrish uchun bosing. Faqat shu telefonda, 90 kun saqlanadi."));
+            items.add(UItem.asShadow(mode == MODE_STATS
+                ? "Faqat shu telefonda saqlangan xabarlar sanaladi."
+                : "Toʻliq matnni koʻrish yoki nusxalash uchun bosing."));
         }
 
         @Override
         protected void onClick(UItem item, View view, int position, float x, float y) {
             final int i = item.id - 100;
-            if (stats || i < 0 || i >= rows.size()) return;
+            if (mode == MODE_STATS || i < 0 || i >= rows.size()) return;
+            final String text = rows.get(i)[1];
             final AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity());
-            b.setTitle(rows.get(i)[0] + " gacha");
-            b.setMessage(rows.get(i)[1]);
+            b.setTitle(mode == MODE_DELETED ? rows.get(i)[0] : rows.get(i)[0] + " gacha");
+            b.setMessage(text);
             b.setPositiveButton("Yopish", null);
+            b.setNegativeButton("Nusxalash", (d, w) -> AndroidUtilities.addToClipboard(text));
             showDialog(b.create());
         }
 

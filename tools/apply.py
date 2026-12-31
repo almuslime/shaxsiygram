@@ -8,8 +8,8 @@ HERE = Path(__file__).resolve().parent.parent
 TG = Path(sys.argv[1]).resolve()
 CFG = json.loads((HERE / "sozlama.json").read_text(encoding="utf-8"))
 NAME, PKG, ABI = CFG["ilova_nomi"].strip(), CFG["paket"], CFG["abi"]
-if not re.fullmatch(r"[^\"\\<>&'\n]{2,30}", NAME) or re.search(r"telegram", NAME, re.I):
-    sys.exit("ilova_nomi 2-30 belgi bo'lsin va ichida Telegram so'zi bo'lmasin")
+if not re.fullmatch(r"[^\"\\<>&'\n]{2,30}", NAME):
+    sys.exit("ilova_nomi 2-30 belgi bo'lsin")
 if not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+", PKG) or PKG.startswith("org.telegram"):
     sys.exit("paket nomi noto'g'ri")
 API_ID, API_HASH = os.environ.get("API_ID", "").strip(), os.environ.get("API_HASH", "").strip()
@@ -106,7 +106,7 @@ patch(J / "ui/ChatActivity.java",
 patch(J / "ui/SettingsActivity.java",
     ("R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));\n",
      "R.drawable.settings_language, getString(R.string.SettingsLanguage), LocaleController.getCurrentLanguageName()));\n"
-     f'        items.add(SettingCell.Factory.of(900, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_features, {G}GramConfig.APP_NAME, "Yashirin chatlar, himoya, kirill, oy yakuni"));\n', 1),
+     f'        items.add(SettingCell.Factory.of(900, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.settings_features, {G}GramConfig.APP_NAME, "Ghost, anonim story, cheklovlarsiz, himoya"));\n', 1),
     ('            sb.append(PhoneFormat.getInstance().format("+" + user.phone));\n',
      f'            if (!{G}GramConfig.isOn({G}GramConfig.HIDE_PHONE)) sb.append(PhoneFormat.getInstance().format("+" + user.phone));\n', 1),
     ('sb.append(" • @").append(username);', 'sb.append(sb.length() > 0 ? " • @" : "@").append(username);', 1),
@@ -191,6 +191,97 @@ s, n = re.subn(r"(R\.string\.AppIcon\w+), true\)", r"\1)", s)
 if n != 3: sys.exit("LauncherIconController o'zgargan")
 f.write_text(s, encoding="utf-8")
 
+# 4d. Ghost, anonim story, o'chirilgan xabarlar, bir martalik media, cheklovlarsiz va reklamasiz
+C = G + "GramConfig."
+patch(J / "messenger/MessagesController.java",
+    ("            if (!ignoreSetOnline && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {\n",
+     f"            if (!ignoreSetOnline && !{C}noOnline() && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {{\n", 1),
+    ("        if (!DialogObject.isEncryptedDialog(dialogId)) {\n            TLMethod_messages_setTyping req = new TLMethod_messages_setTyping();\n",
+     f"        if ({C}noTyping()) {{\n            return false;\n        }}\n        if (!DialogObject.isEncryptedDialog(dialogId)) {{\n            TLMethod_messages_setTyping req = new TLMethod_messages_setTyping();\n", 1),
+    ("        if (createReadTask) {\n            Utilities.stageQueue.postRunnable(() -> {\n",
+     f"        if (createReadTask && !{C}noRead()) {{\n            Utilities.stageQueue.postRunnable(() -> {{\n", 1),
+    ("    public void markMessageContentAsRead(MessageObject messageObject) {\n        if (messageObject.scheduled) {\n            return;\n        }\n",
+     "    public void markMessageContentAsRead(MessageObject messageObject) {\n        if (messageObject.scheduled) {\n            return;\n        }\n"
+     f"        if (messageObject.isSecretMedia() && {C}isOn({C}KEEP_ONCE_MEDIA)) {{\n            return;\n        }}\n"
+     f"        if ({C}noRead()) {{\n            return;\n        }}\n", 1),
+    ("    public boolean isChatNoForwards(TLGen_Chat chat) {\n        if (chat == null) {\n",
+     f"    public boolean isChatNoForwards(TLGen_Chat chat) {{\n        if ({C}isOn({C}NO_FORWARDS_BYPASS)) return false;\n        if (chat == null) {{\n", 1),
+    ("    public boolean isUserNoForwards(TLGen_UserFull userFull) {\n        if (userFull == null) {\n",
+     f"    public boolean isUserNoForwards(TLGen_UserFull userFull) {{\n        if ({C}isOn({C}NO_FORWARDS_BYPASS)) return false;\n        if (userFull == null) {{\n", 1),
+    ("    public SponsoredMessagesInfo getSponsoredMessages(long dialogId) {\n",
+     f"    public SponsoredMessagesInfo getSponsoredMessages(long dialogId) {{\n        if ({C}isOn({C}BLOCK_ADS)) return null;\n", 1),
+    ("            } else if (baseUpdate instanceof TLGen_Update_updateDeleteMessages) {\n                TLGen_Update_updateDeleteMessages update = (TLGen_Update_updateDeleteMessages) baseUpdate;\n                if (deletedMessages == null) {\n                    deletedMessages = new LongSparseArray<>();\n                }\n                ArrayList<Integer> arrayList = deletedMessages.get(0);\n                if (arrayList == null) {\n                    arrayList = new ArrayList<>();\n                    deletedMessages.put(0, arrayList);\n                }\n                arrayList.addAll(update.messages);\n",
+     "            } else if (baseUpdate instanceof TLGen_Update_updateDeleteMessages) {\n                TLGen_Update_updateDeleteMessages update = (TLGen_Update_updateDeleteMessages) baseUpdate;\n"
+     f"                if ({C}isOn({C}SAVE_DELETED)) {{\n                    {G}EditHistory.onRemoteDeleted(currentAccount, 0, update.messages);\n                }} else {{\n"
+     "                    if (deletedMessages == null) {\n                        deletedMessages = new LongSparseArray<>();\n                    }\n                    ArrayList<Integer> arrayList = deletedMessages.get(0);\n                    if (arrayList == null) {\n                        arrayList = new ArrayList<>();\n                        deletedMessages.put(0, arrayList);\n                    }\n                    arrayList.addAll(update.messages);\n                }\n", 1),
+    ("            } else if (baseUpdate instanceof TLGen_Update_updateDeleteChannelMessages) {\n                TLGen_Update_updateDeleteChannelMessages update = (TLGen_Update_updateDeleteChannelMessages) baseUpdate;\n                if (BuildVars.LOGS_ENABLED) {\n                    FileLog.d(baseUpdate + \" channelId = \" + update.channel_id);\n                }\n                if (deletedMessages == null) {\n                    deletedMessages = new LongSparseArray<>();\n                }\n                long dialogId = -update.channel_id;\n                ArrayList<Integer> arrayList = deletedMessages.get(dialogId);\n                if (arrayList == null) {\n                    arrayList = new ArrayList<>();\n                    deletedMessages.put(dialogId, arrayList);\n                }\n                arrayList.addAll(update.messages);\n",
+     "            } else if (baseUpdate instanceof TLGen_Update_updateDeleteChannelMessages) {\n                TLGen_Update_updateDeleteChannelMessages update = (TLGen_Update_updateDeleteChannelMessages) baseUpdate;\n                if (BuildVars.LOGS_ENABLED) {\n                    FileLog.d(baseUpdate + \" channelId = \" + update.channel_id);\n                }\n"
+     f"                if ({C}isOn({C}SAVE_DELETED)) {{\n                    {G}EditHistory.onRemoteDeleted(currentAccount, -update.channel_id, update.messages);\n                }} else {{\n"
+     "                    if (deletedMessages == null) {\n                        deletedMessages = new LongSparseArray<>();\n                    }\n                    long dialogId = -update.channel_id;\n                    ArrayList<Integer> arrayList = deletedMessages.get(dialogId);\n                    if (arrayList == null) {\n                        arrayList = new ArrayList<>();\n                        deletedMessages.put(dialogId, arrayList);\n                    }\n                    arrayList.addAll(update.messages);\n                }\n", 1))
+
+patch(J / "ui/Stories/StoriesController.java",
+    ("            TLMethod_stories_readStories req = new TLMethod_stories_readStories();\n            req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);\n            req.max_id = storyItem.id;\n            ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);\n",
+     f"            if (!{C}noStoryView()) {{\n                TLMethod_stories_readStories req = new TLMethod_stories_readStories();\n                req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);\n                req.max_id = storyItem.id;\n                ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);\n            }}\n", 1),
+    ("            TLMethod_stories_incrementStoryViews req = new TLMethod_stories_incrementStoryViews();\n            req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);\n            req.id.add(storyId);\n            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {});\n",
+     f"            if (!{C}noStoryView()) {{\n                TLMethod_stories_incrementStoryViews req = new TLMethod_stories_incrementStoryViews();\n                req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);\n                req.id.add(storyId);\n                ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {{}});\n            }}\n", 1))
+
+patch(J / "messenger/MessagesStorage.java",
+    ("                if (arrayList != null) {\n                    emptyMessagesMedia(dialogId, arrayList);\n                }\n",
+     f"                if (arrayList != null && !{C}isOn({C}KEEP_ONCE_MEDIA)) {{\n                    emptyMessagesMedia(dialogId, arrayList);\n                }}\n", 1),
+    ("                    for (int a = 0, N = toTask.size(); a < N; a++) {\n                        createTaskForSecretMedia(toTask.keyAt(a), toTask.valueAt(a));\n                    }\n",
+     f"                    if (!{C}isOn({C}KEEP_ONCE_MEDIA)) {{\n                        for (int a = 0, N = toTask.size(); a < N; a++) {{\n                            createTaskForSecretMedia(toTask.keyAt(a), toTask.valueAt(a));\n                        }}\n                    }}\n", 1))
+
+patch(J / "messenger/MessageObject.java",
+    ("        } else if (messageOwner.noforwards) {\n            return false;\n",
+     f"        }} else if (messageOwner.noforwards && !{C}isOn({C}NO_FORWARDS_BYPASS)) {{\n            return false;\n", 1))
+
+patch(J / "messenger/FlagSecureReason.java",
+    ("    public static boolean isSecuredNow(Window window) {\n        return currentSecureReasons != null && currentSecureReasons.get(window) != null;\n    }\n",
+     f"    public static boolean isSecuredNow(Window window) {{\n        if ({C}isOn({C}ALLOW_SCREENSHOT)) return false;\n        return currentSecureReasons != null && currentSecureReasons.get(window) != null;\n    }}\n", 1))
+
+patch(J / "messenger/SendMessagesHelper.java",
+    ("        if (messages == null || messages.isEmpty()) {\n            return 0;\n        }\n        int sendResult = 0;\n",
+     "        if (messages == null || messages.isEmpty()) {\n            return 0;\n        }\n"
+     f"        if ({C}isOn({C}FORWARD_NO_AUTHOR)) forwardFromMyName = true;\n"
+     f"        if ({C}isOn({C}FORWARD_NO_CAPTION)) {{ hideCaption = true; forwardFromMyName = true; }}\n"
+     "        int sendResult = 0;\n", 1))
+
+patch(J / "ui/ChatActivity.java",
+    ("    private boolean hasSelectedNoforwardsMessage() {\n        try {\n",
+     f"    private boolean hasSelectedNoforwardsMessage() {{\n        if ({C}isOn({C}NO_FORWARDS_BYPASS)) return false;\n        try {{\n", 1),
+    ("    private void addSponsoredMessages(boolean animated) {\n",
+     f"    private void addSponsoredMessages(boolean animated) {{\n        if ({C}isOn({C}BLOCK_ADS)) return;\n", 1))
+
+patch(J / "ui/PhotoViewer.java",
+    ("        final boolean noforwards = messageObject != null && (MessagesController.getInstance(currentAccount).isPeerNoForwards(messageObject.getDialogId()) || (messageObject.messageOwner != null && messageObject.messageOwner.noforwards) || messageObject.hasRevealedExtendedMedia());\n",
+     f"        final boolean noforwards = !{C}isOn({C}NO_FORWARDS_BYPASS) && messageObject != null && (MessagesController.getInstance(currentAccount).isPeerNoForwards(messageObject.getDialogId()) || (messageObject.messageOwner != null && messageObject.messageOwner.noforwards) || messageObject.hasRevealedExtendedMedia());\n", 1),
+    ("            boolean noforwards = MessagesController.getInstance(currentAccount).isPeerNoForwards(newMessageObject.getDialogId()) || (newMessageObject.messageOwner != null && newMessageObject.messageOwner.noforwards) || newMessageObject.hasRevealedExtendedMedia();\n",
+     f"            boolean noforwards = !{C}isOn({C}NO_FORWARDS_BYPASS) && (MessagesController.getInstance(currentAccount).isPeerNoForwards(newMessageObject.getDialogId()) || (newMessageObject.messageOwner != null && newMessageObject.messageOwner.noforwards) || newMessageObject.hasRevealedExtendedMedia());\n", 1),
+    ("            final boolean noforwards = newMessageObject != null && (MessagesController.getInstance(currentAccount).isPeerNoForwards(newMessageObject.getDialogId()) || (newMessageObject.messageOwner != null && newMessageObject.messageOwner.noforwards) || newMessageObject.hasRevealedExtendedMedia());\n",
+     f"            final boolean noforwards = !{C}isOn({C}NO_FORWARDS_BYPASS) && newMessageObject != null && (MessagesController.getInstance(currentAccount).isPeerNoForwards(newMessageObject.getDialogId()) || (newMessageObject.messageOwner != null && newMessageObject.messageOwner.noforwards) || newMessageObject.hasRevealedExtendedMedia());\n", 1),
+    ("            if (isEmbedVideo || newMessageObject.messageOwner.ttl != 0 && newMessageObject.messageOwner.ttl < 60 * 60 || noforwards) {\n",
+     f"            if (isEmbedVideo || (!{C}isOn({C}KEEP_ONCE_MEDIA) && newMessageObject.messageOwner.ttl != 0 && newMessageObject.messageOwner.ttl < 60 * 60) || noforwards) {{\n", 1))
+
+patch(J / "ui/Cells/ChatMessageCell.java",
+    ("        timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));\n",
+     f"        currentTimeString = {G}GramHooks.decorateTime(currentMessageObject, currentTimeString);\n"
+     "        timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));\n", 1))
+
+# 4e. Ghost rejimini Chat sozlamalaridan (ThemeActivity) yoqib-o'chirish
+patch(J / "ui/ThemeActivity.java",
+    ("    private int raiseToSpeakRow;\n",
+     "    private int raiseToSpeakRow;\n    private int ghostModeRow;\n", 1),
+    ("        raiseToSpeakRow = -1;\n",
+     "        raiseToSpeakRow = -1;\n        ghostModeRow = -1;\n", 1),
+    ("            otherHeaderRow = rowCount++;\n",
+     "            otherHeaderRow = rowCount++;\n            ghostModeRow = rowCount++;\n", 1),
+    ("            } else if (position == raiseToSpeakRow) {\n                SharedConfig.toggleRaiseToSpeak();\n",
+     f"            }} else if (position == ghostModeRow) {{\n                boolean ghostOn = {C}toggle({C}GHOST_MODE);\n                if (view instanceof TextCheckCell) {{\n                    ((TextCheckCell) view).setChecked(ghostOn);\n                }}\n            }} else if (position == raiseToSpeakRow) {{\n                SharedConfig.toggleRaiseToSpeak();\n", 1),
+    ("                    } else if (position == raiseToSpeakRow) {\n",
+     f"                    }} else if (position == ghostModeRow) {{\n                        textCheckCell.setTextAndValueAndCheck(\"Ghost rejimi\", \"Onlayn, «yozyapti» va «oʻqildi» yashiriladi\", {C}isOn({C}GHOST_MODE), true, true);\n                    }} else if (position == raiseToSpeakRow) {{\n", 1),
+    ("            } else if (position == scheduleLocationRow || position == sendByEnterRow ||\n",
+     "            } else if (position == ghostModeRow || position == scheduleLocationRow || position == sendByEnterRow ||\n", 1))
+
 # 5. Nom, tungi mavzu, kirish oynasi (rasmiy intro o'rniga)
 patch(J / "messenger/LocaleController.java", (
     "    private String getStringInternal(String key, String fallback, int res) {\n",
@@ -236,6 +327,9 @@ f.write_text(s.replace("debugSymbolLevel = 'FULL'", "debugSymbolLevel = 'NONE'")
 patch(MOD / "build.gradle", ("        multiDexEnabled true\n\n        externalNativeBuild {\n",
       f"        multiDexEnabled true\n\n        ndk {{\n            abiFilters {abis}\n        }}\n\n        externalNativeBuild {{\n", 1))
 
-# 7. Belgi
-subprocess.run([sys.executable, str(HERE / "tools/icons.py"), str(MOD), NAME, CFG["logo_harfi"]], check=True)
+# 7. Belgi: logo.png yoki logo_harfi berilmasa rasmiy Telegram logosi o'zi qoladi
+if (HERE / "logo.png").exists() or CFG.get("logo_harfi", "").strip():
+    subprocess.run([sys.executable, str(HERE / "tools/icons.py"), str(MOD), NAME, CFG["logo_harfi"]], check=True)
+else:
+    print("Rasmiy Telegram logosi saqlab qolindi")
 print("Tayyor:", NAME, PKG, ABI)
