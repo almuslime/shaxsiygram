@@ -1,0 +1,8 @@
+{
+  "ilova_nomi": "ShaxsiyGram",
+  "paket": "uz.shaxsiy.gram",
+  "logo_harfi": "S",
+  "abi": ["arm64-v8a"],
+  "telegram_repo": "https://github.com/DrKLO/Telegram.git",
+  "telegram_commit": "6121048fa20114a8a44534ffad0758a5587be63d"
+}

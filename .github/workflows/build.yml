@@ -1,0 +1,86 @@
+name: APK yigish
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apk
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      API_ID: ${{ secrets.API_ID }}
+      API_HASH: ${{ secrets.API_HASH }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Sirlarni tekshirish
+        run: |
+          for n in API_ID API_HASH KEY_PASSWORD; do [ -n "${!n}" ] || { echo "::error::$n siri kiritilmagan"; exit 1; }; done
+          [ ${#KEY_PASSWORD} -ge 16 ] || { echo "::error::KEY_PASSWORD kamida 16 belgi bo'lsin"; exit 1; }
+          [[ "$KEY_PASSWORD" =~ ^[A-Za-z0-9]+$ ]] || { echo "::error::KEY_PASSWORD faqat lotin harf va raqamdan iborat bo'lsin"; exit 1; }
+      - name: Joy va xotira
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /swapgram && sudo chmod 600 /swapgram && sudo mkswap /swapgram && sudo swapon /swapgram
+          df -h / ; free -h
+      - name: Mantiq sinovi
+        run: |
+          mkdir -p /tmp/o
+          javac -encoding UTF-8 -d /tmp/o src/uz/shaxsiy/gram/UzCyrillic.java src/uz/shaxsiy/gram/LinkGuard.java test/Sinov.java
+          java -cp /tmp/o Sinov
+      - name: Imzo kaliti
+        run: |
+          mkdir -p imzo
+          if [ -f imzo/kalit.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:KEY_PASSWORD -in imzo/kalit.enc -out "$RUNNER_TEMP/kalit.jks" \
+              || { echo "::error::KEY_PASSWORD birinchi safargidan boshqa"; exit 1; }
+          else
+            keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/kalit.jks" -alias androidkey -keyalg RSA -keysize 4096 \
+              -validity 10000 -dname "CN=Shaxsiy" -storepass:env KEY_PASSWORD -keypass:env KEY_PASSWORD
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:KEY_PASSWORD -in "$RUNNER_TEMP/kalit.jks" -out imzo/kalit.enc
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add imzo/kalit.enc
+            git commit -m "Imzo kaliti (shifrlangan)"
+            git push
+          fi
+      - name: Telegram kodi
+        run: |
+          REPO=$(jq -r .telegram_repo sozlama.json); SHA=$(jq -r .telegram_commit sozlama.json)
+          git init -q tg && cd tg
+          git remote add origin "$REPO"
+          git fetch -q --depth 1 origin "$SHA" && git checkout -q FETCH_HEAD
+          git submodule update --init --recursive --depth 1 --jobs 4
+      - name: Android vositalari
+        run: |
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SM" --licenses > /dev/null || true
+          "$SM" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" > /dev/null
+      - name: Shaxsiy o'zgarishlar
+        run: |
+          pip install --quiet --break-system-packages pillow
+          python3 tools/apply.py tg
+          cp "$RUNNER_TEMP/kalit.jks" tg/TMessagesProj/config/release.keystore
+          sed -i "s/^RELEASE_KEY_PASSWORD=.*/RELEASE_KEY_PASSWORD=$KEY_PASSWORD/; s/^RELEASE_STORE_PASSWORD=.*/RELEASE_STORE_PASSWORD=$KEY_PASSWORD/" tg/gradle.properties
+      - name: Yig'ish
+        run: |
+          cd tg && chmod +x gradlew
+          ./gradlew --no-daemon --max-workers=3 :TMessagesProj_App:assembleAfatRelease 2>&1 | tee "$RUNNER_TEMP/yigish.txt"
+        shell: bash
+      - name: APK
+        run: |
+          mkdir -p chiqish
+          APK=$(find tg/TMessagesProj_App/build/outputs/apk -name '*.apk' | head -1)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
+          cp "$APK" "chiqish/$(jq -r .ilova_nomi sozlama.json | tr -cd 'A-Za-z0-9').apk"
+          ls -lh chiqish
+      - uses: actions/upload-artifact@v4
+        with: { name: APK, path: chiqish/*.apk, retention-days: 30 }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: xato-jurnali, path: '${{ runner.temp }}/yigish.txt', if-no-files-found: ignore, retention-days: 7 }
