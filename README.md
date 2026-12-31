@@ -1,4 +1,4 @@
-# ShaxsiyGram
+# Chat (shaxsiygram)
 
 Rasmiy [Telegram for Android](https://github.com/DrKLO/Telegram) kodi ustiga shaxsiy o'zgarishlar. **Norasmiy** ilova, Telegram API'dan foydalanadi. Litsenziya: GPL-2.0.
 

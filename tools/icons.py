@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ilova belgisi. logo.png (kvadrat) bo'lsa o'shani, bo'lmasa harfli xabar pufagini ishlatadi."""
+"""Ilova belgisi. logo.png (kvadrat) bo'lsa o'shani, bo'lmasa xabar pufagini ishlatadi."""
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -18,8 +18,13 @@ def glyph(size, scale):
     c = N / 2
     d.rounded_rectangle((c - r, c - r * .92, c + r, c + r * .62), radius=r * .5, fill=255)
     d.polygon([(c - r * .62, c + r * .5), (c - r * .62, c + r * 1.0), (c - r * .02, c + r * .5)], fill=255)
-    f = ImageFont.truetype(FONT, int(r * 1.35))
-    d.text((c, c - r * .15), LETTER, font=f, fill=0, anchor="mm")
+    if LETTER:
+        f = ImageFont.truetype(FONT, int(r * 1.35))
+        d.text((c, c - r * .15), LETTER, font=f, fill=0, anchor="mm")
+    else:  # harf berilmasa: uch nuqta
+        for k in (-1, 0, 1):
+            x, y, q = c + k * r * .46, c - r * .15, r * .13
+            d.ellipse((x - q, y - q, x + q, y + q), fill=0)
     out = Image.new("RGBA", (N, N), (255, 255, 255, 0))
     out.putalpha(im)
     return out.resize((size, size), Image.LANCZOS)
