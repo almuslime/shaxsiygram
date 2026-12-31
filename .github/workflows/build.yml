@@ -67,6 +67,11 @@ jobs:
           python3 tools/apply.py tg
           cp "$RUNNER_TEMP/kalit.jks" tg/TMessagesProj/config/release.keystore
           sed -i "s/^RELEASE_KEY_PASSWORD=.*/RELEASE_KEY_PASSWORD=$KEY_PASSWORD/; s/^RELEASE_STORE_PASSWORD=.*/RELEASE_STORE_PASSWORD=$KEY_PASSWORD/" tg/gradle.properties
+      - name: Java tekshiruvi
+        run: |
+          cd tg && chmod +x gradlew
+          ./gradlew --no-daemon --max-workers=3 :TMessagesProj:compileReleaseJavaWithJavac 2>&1 | tee "$RUNNER_TEMP/yigish.txt"
+        shell: bash
       - name: Yig'ish
         run: |
           cd tg && chmod +x gradlew

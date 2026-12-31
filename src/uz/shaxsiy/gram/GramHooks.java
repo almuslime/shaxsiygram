@@ -114,6 +114,7 @@ public final class GramHooks {
         return true;
     }
 
+    public static boolean stickerConfirmed;
     private static boolean callConfirmed;
 
     /** true = qo'ng'iroqdan oldin so'raldi. */
